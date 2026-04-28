@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*.log
+
+# Local OpenClaw / Feishu runtime files. Regenerate these with setup.py.
+meeting_copilot.json
+state.json
+.openclaw/
+logs/
+
+# Local test imports may contain tenant-specific document tokens.
+test-data/feishu_import_manifest.json
+test-data/seed/feishu_user_mapping.json
+test-data/seed/feishu_user_mapping.md

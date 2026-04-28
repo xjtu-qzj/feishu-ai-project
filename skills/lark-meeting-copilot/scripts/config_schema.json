@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Lark Meeting Copilot Config",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "timezone",
+    "calendar_id",
+    "trigger_tag",
+    "scan_window_hours",
+    "pre_meeting_offset_minutes",
+    "delivery",
+    "knowledge",
+    "task",
+    "ledger",
+    "state_path"
+  ],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" },
+    "timezone": { "type": "string", "default": "Asia/Shanghai" },
+    "calendar_id": { "type": "string" },
+    "trigger_tag": { "type": "string", "default": "#需要会前包" },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "reminder_minutes", "require_tag"],
+      "properties": {
+        "mode": { "type": "string", "const": "calendar_reminder" },
+        "reminder_minutes": { "type": "integer", "minimum": 1, "maximum": 20160, "default": 5 },
+        "require_tag": { "type": "boolean", "default": false }
+      }
+    },
+    "scan_window_hours": { "type": "integer", "minimum": 1, "maximum": 720, "default": 72 },
+    "pre_meeting_offset_minutes": { "type": "integer", "minimum": 1, "maximum": 120, "default": 5 },
+    "late_send_grace_minutes": { "type": "integer", "minimum": 0, "maximum": 1440, "default": 30 },
+    "lark_cli": { "type": "string" },
+    "openclaw_cli": { "type": "string" },
+    "delivery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "send_group_card", "send_personal_cards"],
+      "properties": {
+        "identity": { "type": "string", "enum": ["user", "bot"], "default": "user" },
+        "default_chat_id": { "type": "string" },
+        "send_group_card": { "type": "boolean", "default": true },
+        "send_personal_cards": { "type": "boolean", "default": true },
+        "fallback_to_group": { "type": "boolean", "default": true },
+        "fallback_markdown_to_text": { "type": "boolean", "default": true }
+      }
+    },
+    "knowledge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["search_enabled", "max_search_results"],
+      "properties": {
+        "root_folder_token": { "type": "string" },
+        "root_folder_url": { "type": "string" },
+        "search_enabled": { "type": "boolean", "default": true },
+        "max_search_results": { "type": "integer", "minimum": 0, "maximum": 20, "default": 5 },
+        "max_doc_chars": { "type": "integer", "minimum": 500, "maximum": 20000, "default": 6000 }
+      }
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "tasklist_guid": { "type": "string" }
+      }
+    },
+    "ledger": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "base_token": { "type": "string" },
+        "table_id": { "type": "string" }
+      }
+    },
+    "state_path": { "type": "string" },
+    "setup": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}
