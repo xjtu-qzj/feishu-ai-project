@@ -1,0 +1,92 @@
+{
+  "version": 2,
+  "timezone": "Asia/Shanghai",
+  "calendar_id": "primary",
+  "trigger": {
+    "mode": "openclaw_cron",
+    "reminder_minutes": 30,
+    "catch_up_if_created_inside_offset": true,
+    "require_tag": false
+  },
+  "prebrief_catchup_delay_seconds": 30,
+  "late_send_grace_minutes": 30,
+  "post_meeting_retry_minutes": 5,
+  "post_meeting_max_wait_minutes": 20,
+  "scheduler": {
+    "mode": "openclaw_cron"
+  },
+  "delivery": {
+    "identity": "user",
+    "send_group_card": true,
+    "send_personal_cards": true,
+    "fallback_to_group": false,
+    "fallback_markdown_to_text": true
+  },
+  "fallback": {
+    "mode": "control_only",
+    "control_chat_id": ""
+  },
+  "knowledge": {
+    "search_enabled": true,
+    "allow_global_search": false,
+    "max_search_results": 5,
+    "max_doc_chars": 6000
+  },
+  "routes": [
+    {
+      "id": "project-alpha",
+      "name": "Project Alpha",
+      "enabled": true,
+      "priority": 100,
+      "prebrief_offset_minutes": 30,
+      "post_meeting_delay_minutes": 5,
+      "match": {
+        "title_regex": "Alpha|项目A",
+        "description_regex": "",
+        "required_tags": ["#Alpha"],
+        "organizer_open_ids": [],
+        "attendee_chat_ids": []
+      },
+      "delivery": {
+        "group_chat_id": "",
+        "send_group_card": true,
+        "send_personal_cards": true
+      },
+      "knowledge": {
+        "mode": "iwiki",
+        "drive_folder_tokens": [],
+        "drive_folder_urls": [],
+        "wiki_space_ids": [],
+        "wiki_home_node_token": "",
+        "wiki_home_doc_token": "",
+        "wiki_parent_node_token": "",
+        "wiki_space_name": "Project Alpha 知识库",
+        "wiki_meetings_node_token": "",
+        "wiki_meetings_doc_token": "",
+        "wiki_materials_node_token": "",
+        "wiki_materials_doc_token": "",
+        "wiki_memory_node_token": "",
+        "wiki_memory_doc_token": "",
+        "wiki_ledger_node_token": "",
+        "wiki_ledger_doc_token": "",
+        "max_search_results": 5,
+        "max_doc_chars": 6000
+      },
+      "task": {
+        "enabled": true,
+        "tasklist_guid": ""
+      },
+      "ledger": {
+        "enabled": false,
+        "base_token": "",
+        "table_id": "",
+        "view_id": "",
+        "view_name": ""
+      },
+      "memory": {
+        "recent_meetings": 3
+      }
+    }
+  ],
+  "state_path": "~/.openclaw/state/lark-meeting-copilot/state.json"
+}

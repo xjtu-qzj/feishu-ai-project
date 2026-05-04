@@ -3,7 +3,7 @@ __pycache__/
 *.py[cod]
 *.log
 
-# Local OpenClaw / Feishu runtime files. Regenerate these with setup.py.
+# Local OpenClaw / Feishu runtime files. Regenerate these with bootstrap.py.
 meeting_copilot.json
 state.json
 .openclaw/

@@ -2,90 +2,160 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Lark Meeting Copilot Config",
   "type": "object",
-  "additionalProperties": false,
-  "required": [
-    "version",
-    "timezone",
-    "calendar_id",
-    "trigger_tag",
-    "scan_window_hours",
-    "pre_meeting_offset_minutes",
-    "delivery",
-    "knowledge",
-    "task",
-    "ledger",
-    "state_path"
-  ],
+  "additionalProperties": true,
+  "required": ["version", "timezone", "calendar_id", "fallback", "routes", "state_path"],
   "properties": {
-    "version": { "type": "integer", "const": 1 },
+    "version": { "type": "integer", "const": 2 },
     "created_at": { "type": "string" },
     "updated_at": { "type": "string" },
     "timezone": { "type": "string", "default": "Asia/Shanghai" },
-    "calendar_id": { "type": "string" },
+    "calendar_id": { "type": "string", "default": "primary" },
     "trigger_tag": { "type": "string", "default": "#需要会前包" },
     "trigger": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["mode", "reminder_minutes", "require_tag"],
+      "additionalProperties": true,
       "properties": {
-        "mode": { "type": "string", "const": "calendar_reminder" },
-        "reminder_minutes": { "type": "integer", "minimum": 1, "maximum": 20160, "default": 5 },
+        "mode": { "type": "string", "default": "openclaw_cron" },
+        "reminder_minutes": { "type": "integer", "minimum": 1, "maximum": 20160, "default": 30 },
+        "catch_up_if_created_inside_offset": { "type": "boolean", "default": true },
         "require_tag": { "type": "boolean", "default": false }
       }
     },
-    "scan_window_hours": { "type": "integer", "minimum": 1, "maximum": 720, "default": 72 },
-    "pre_meeting_offset_minutes": { "type": "integer", "minimum": 1, "maximum": 120, "default": 5 },
+    "prebrief_catchup_delay_seconds": { "type": "integer", "minimum": 0, "maximum": 600, "default": 30 },
     "late_send_grace_minutes": { "type": "integer", "minimum": 0, "maximum": 1440, "default": 30 },
-    "lark_cli": { "type": "string" },
-    "openclaw_cli": { "type": "string" },
+    "post_meeting_retry_minutes": { "type": "integer", "minimum": 1, "maximum": 1440, "default": 5 },
+    "post_meeting_max_wait_minutes": { "type": "integer", "minimum": 1, "maximum": 10080, "default": 20 },
+    "scheduler": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "mode": { "type": "string", "const": "openclaw_cron", "default": "openclaw_cron" }
+      }
+    },
     "delivery": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["identity", "send_group_card", "send_personal_cards"],
+      "additionalProperties": true,
       "properties": {
         "identity": { "type": "string", "enum": ["user", "bot"], "default": "user" },
-        "default_chat_id": { "type": "string" },
+        "default_chat_id": { "type": "string", "description": "Legacy field. Migrated to fallback.control_chat_id." },
         "send_group_card": { "type": "boolean", "default": true },
         "send_personal_cards": { "type": "boolean", "default": true },
-        "fallback_to_group": { "type": "boolean", "default": true },
+        "fallback_to_group": { "type": "boolean", "default": false },
         "fallback_markdown_to_text": { "type": "boolean", "default": true }
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "type": "string", "const": "control_only" },
+        "control_chat_id": { "type": "string" }
       }
     },
     "knowledge": {
       "type": "object",
-      "additionalProperties": false,
-      "required": ["search_enabled", "max_search_results"],
+      "additionalProperties": true,
       "properties": {
-        "root_folder_token": { "type": "string" },
+        "root_folder_token": { "type": "string", "description": "Legacy field copied into route knowledge when migrating." },
         "root_folder_url": { "type": "string" },
         "search_enabled": { "type": "boolean", "default": true },
+        "allow_global_search": { "type": "boolean", "default": false },
         "max_search_results": { "type": "integer", "minimum": 0, "maximum": 20, "default": 5 },
-        "max_doc_chars": { "type": "integer", "minimum": 500, "maximum": 20000, "default": 6000 }
+        "max_doc_chars": { "type": "integer", "minimum": 500, "maximum": 30000, "default": 6000 }
       }
     },
-    "task": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["enabled"],
-      "properties": {
-        "enabled": { "type": "boolean", "default": true },
-        "tasklist_guid": { "type": "string" }
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "name", "match", "delivery", "knowledge"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$" },
+          "name": { "type": "string" },
+          "enabled": { "type": "boolean", "default": true },
+          "priority": { "type": "integer", "default": 100 },
+          "prebrief_offset_minutes": { "type": "integer", "minimum": 1, "maximum": 20160, "default": 30 },
+          "post_meeting_delay_minutes": { "type": "integer", "minimum": 0, "maximum": 20160, "default": 5 },
+          "match": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "title_regex": { "type": "string" },
+              "description_regex": { "type": "string" },
+              "required_tags": { "type": "array", "items": { "type": "string" } },
+              "organizer_open_ids": { "type": "array", "items": { "type": "string" } },
+              "attendee_chat_ids": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "delivery": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "group_chat_id": { "type": "string" },
+              "send_group_card": { "type": "boolean", "default": true },
+              "send_personal_cards": { "type": "boolean", "default": true }
+            }
+          },
+          "knowledge": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "mode": { "type": "string", "enum": ["iwiki", "drive"], "default": "iwiki" },
+              "drive_folder_tokens": { "type": "array", "items": { "type": "string" } },
+              "drive_folder_urls": { "type": "array", "items": { "type": "string" } },
+              "wiki_space_ids": { "type": "array", "items": { "type": "string" } },
+              "wiki_home_node_token": { "type": "string" },
+              "wiki_home_doc_token": { "type": "string" },
+              "wiki_parent_node_token": { "type": "string" },
+              "wiki_space_name": { "type": "string" },
+              "wiki_meetings_node_token": { "type": "string" },
+              "wiki_meetings_doc_token": { "type": "string" },
+              "wiki_materials_node_token": { "type": "string" },
+              "wiki_materials_doc_token": { "type": "string" },
+              "wiki_memory_node_token": { "type": "string" },
+              "wiki_memory_doc_token": { "type": "string" },
+              "wiki_ledger_node_token": { "type": "string" },
+              "wiki_ledger_doc_token": { "type": "string" },
+              "max_search_results": { "type": "integer", "default": 5 },
+              "max_doc_chars": { "type": "integer", "default": 6000 }
+            }
+          },
+          "task": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "enabled": { "type": "boolean", "default": true },
+              "tasklist_guid": { "type": "string" }
+            }
+          },
+          "ledger": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "enabled": { "type": "boolean", "default": false },
+              "base_token": { "type": "string" },
+              "table_id": { "type": "string" },
+              "view_id": { "type": "string" },
+              "view_name": { "type": "string" }
+            }
+          },
+          "memory": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "recent_meetings": { "type": "integer", "default": 3 }
+            }
+          }
+        }
       }
     },
-    "ledger": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["enabled"],
-      "properties": {
-        "enabled": { "type": "boolean", "default": false },
-        "base_token": { "type": "string" },
-        "table_id": { "type": "string" }
-      }
-    },
+    "task": { "type": "object", "additionalProperties": true },
+    "ledger": { "type": "object", "additionalProperties": true },
+    "lark_cli": { "type": "string" },
+    "openclaw_cli": { "type": "string" },
     "state_path": { "type": "string" },
-    "setup": {
-      "type": "object",
-      "additionalProperties": true
-    }
+    "setup": { "type": "object", "additionalProperties": true }
   }
 }

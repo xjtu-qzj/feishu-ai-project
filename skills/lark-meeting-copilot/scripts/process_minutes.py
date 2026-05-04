@@ -12,10 +12,13 @@ from common import (
     create_task,
     fetch_doc,
     load_config,
+    load_state,
     print_json,
+    route_by_id,
+    save_state,
     search_user,
     stable_hash,
-    write_ledger_records,
+    write_ledger_records_for_route,
 )
 
 
@@ -40,28 +43,31 @@ def extract_items(text: str) -> dict:
     risks = []
     actions = []
     section = ""
+    material_sections = {"资料", "会前资料", "会议资料", "材料", "参考资料"}
     for raw in text.splitlines():
         stripped = raw.strip()
         heading = stripped.strip("# ").strip()
-        if heading in {"决策", "决定", "待办", "行动项", "Action Items", "风险"}:
+        if heading in {"决策", "决定", "待办", "行动项", "Action Items", "风险", *material_sections}:
             section = heading
             continue
         line = stripped.strip("-• 0123456789.、[]x ")
         if len(line) < 6:
             continue
-        if section in {"决策", "决定"} or any(word in line for word in ["决定", "确认", "结论", "通过", "允许"]):
-            decisions.append(line[:220])
-        if section == "风险" or any(word in line for word in ["风险", "阻塞", "延期", "争议", "失败", "异常", "兜底"]):
-            risks.append(line[:220])
+        if section in material_sections:
+            continue
         explicit_owner = OWNER_RE.search(line)
         leading_owner = LEADING_OWNER_RE.search(line)
         has_due = DATE_RE.search(line)
-        is_action = (
+        action_signal = (
             section in {"待办", "行动项", "Action Items"}
             or any(word in line for word in ["Action", "行动", "待办", "负责人", "Owner"])
             or bool(section not in {"决策", "决定", "风险"} and has_due and leading_owner)
         )
-        if is_action:
+        if not action_signal and (section in {"决策", "决定"} or any(word in line for word in ["决定", "确认", "结论", "通过", "允许"])):
+            decisions.append(line[:220])
+        if section == "风险" or any(word in line for word in ["风险", "阻塞", "延期", "争议", "失败", "异常", "兜底"]):
+            risks.append(line[:220])
+        if action_signal:
             owner_match = explicit_owner
             leading_owner_match = leading_owner
             due_match = has_due
@@ -135,12 +141,22 @@ def main() -> None:
     add_common_args(parser)
     parser.add_argument("--minutes-url", help="Feishu doc URL/token containing meeting minutes")
     parser.add_argument("--minutes-file", help="Local minutes file for fallback testing")
+    parser.add_argument("--meeting-key", help="Attach results to an existing meeting state entry")
+    parser.add_argument("--route-id", help="Route id for tasklist/ledger memory")
     parser.add_argument("--create-tasks", action="store_true", help="Create Feishu tasks for resolvable action items")
     parser.add_argument("--confirmed-assignee-query", help="Explicit assignee query to use after human confirmation")
     parser.add_argument("--max-actions", type=int, default=0, help="Limit action items to process when creating tasks; 0 means no limit")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
+    state = load_state(cfg)
+    route_id = args.route_id
+    if args.meeting_key and not route_id:
+        route_id = state.get("meetings", {}).get(args.meeting_key, {}).get("route_id")
+    route = route_by_id(cfg, route_id)
+    meeting_title = ""
+    if args.meeting_key:
+        meeting_title = state.get("meetings", {}).get(args.meeting_key, {}).get("event", {}).get("summary", "")
     text, source = load_minutes(cfg, args.minutes_url, args.minutes_file)
     extracted = extract_items(text)
     created = []
@@ -168,6 +184,7 @@ def main() -> None:
                 assignee_open_id=open_id,
                 due=item.get("due") or None,
                 idempotency_key=idem,
+                route=route,
                 dry_run=args.dry_run,
             )
             task_guid, task_url = task_identity(payload)
@@ -175,6 +192,8 @@ def main() -> None:
             ledger_rows.append(
                 {
                     "record_type": "action",
+                    "route_id": route_id or "",
+                    "meeting_key": args.meeting_key or "",
                     "title": item["title"],
                     "owner": resolved.get("user", {}).get("name") or item.get("owner") or open_id,
                     "original_owner": item.get("owner", ""),
@@ -185,16 +204,43 @@ def main() -> None:
                     "feishu_task_guid": task_guid,
                     "feishu_task_url": task_url,
                     "source_path": source,
+                    "source_url": source,
+                    "meeting_title": meeting_title,
+                    "project_id": route_id or "",
+                    "source_meeting": meeting_title,
+                    "project": route_id or "",
                 }
             )
 
     ledger_result = None
     if ledger_rows:
-        ledger_result = write_ledger_records(cfg, ledger_rows, dry_run=args.dry_run)
+        ledger_result = write_ledger_records_for_route(cfg, ledger_rows, route=route, dry_run=args.dry_run)
+
+    if args.meeting_key:
+        meeting = state.setdefault("meetings", {}).setdefault(args.meeting_key, {})
+        meeting["post_meeting"] = {
+            "source": source,
+            "route_id": route_id or "",
+            "extracted": extracted,
+            "created_tasks": created,
+            "pending_confirmation": pending,
+            "ledger": ledger_result,
+        }
+        state.setdefault("route_memory_sync", {})[args.meeting_key] = {
+            "route_id": route_id or "",
+            "source": source,
+            "decisions": len(extracted.get("decisions", [])),
+            "risks": len(extracted.get("risks", [])),
+            "action_items": len(extracted.get("action_items", [])),
+        }
+        if not args.dry_run:
+            save_state(cfg, state)
 
     print_json(
         {
             "source": source,
+            "route_id": route_id or "",
+            "meeting_key": args.meeting_key or "",
             "extracted": extracted,
             "created_tasks": created,
             "pending_confirmation": pending,

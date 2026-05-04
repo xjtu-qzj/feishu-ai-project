@@ -5,13 +5,13 @@ import argparse
 import json
 from pathlib import Path
 
-from common import add_common_args, load_config, print_json, send_markdown, stable_hash
+from common import add_common_args, control_chat_id, load_config, print_json, route_by_id, route_delivery, send_markdown, stable_hash
 
 
-def send_cards(cfg: dict, cards: dict, *, dry_run: bool = False, key_prefix: str = "") -> dict:
-    delivery = cfg.get("delivery", {})
+def send_cards(cfg: dict, cards: dict, *, dry_run: bool = False, key_prefix: str = "", route: dict | None = None) -> dict:
+    delivery = route_delivery(cfg, route)
     results = {"group": None, "personal": [], "fallbacks": []}
-    chat_id = delivery.get("default_chat_id")
+    chat_id = delivery.get("group_chat_id")
 
     if delivery.get("send_group_card", True) and chat_id:
         idem = stable_hash([key_prefix, "group", cards.get("event", {})])[:64]
@@ -34,15 +34,13 @@ def send_cards(cfg: dict, cards: dict, *, dry_run: bool = False, key_prefix: str
                     "error": str(exc),
                 }
                 results["personal"].append(fallback)
-                if delivery.get("fallback_to_group", True) and chat_id:
-                    fallback_text = (
-                        f"**个人会前卡发送失败，转发摘要｜{card.get('display_name', user_id)}**\n\n"
-                        + card["markdown"]
-                    )
+                control_chat = control_chat_id(cfg)
+                if delivery.get("fallback_to_group", False) and control_chat:
+                    fallback_text = f"**个人会前卡发送失败**\n\n- 对象：{card.get('display_name', user_id)}\n- 会议：{cards.get('event', {}).get('summary', '')}\n- 处理：已记录失败，未向群内转发个人卡正文。"
                     fallback_payload = send_markdown(
                         cfg,
                         fallback_text,
-                        chat_id=chat_id,
+                        chat_id=control_chat,
                         idempotency_key=stable_hash([idem, "fallback"])[:64],
                         dry_run=dry_run,
                     )
@@ -55,12 +53,13 @@ def main() -> None:
     add_common_args(parser)
     parser.add_argument("--cards-json", required=True, help="Path to cards JSON")
     parser.add_argument("--key-prefix", default="", help="Idempotency key prefix")
+    parser.add_argument("--route-id", help="Route id used for delivery target")
     args = parser.parse_args()
     cfg = load_config(args.config)
     cards = json.loads(Path(args.cards_json).read_text(encoding="utf-8"))
-    print_json(send_cards(cfg, cards, dry_run=args.dry_run, key_prefix=args.key_prefix))
+    route = route_by_id(cfg, args.route_id) if args.route_id else None
+    print_json(send_cards(cfg, cards, dry_run=args.dry_run, key_prefix=args.key_prefix, route=route))
 
 
 if __name__ == "__main__":
     main()
-
